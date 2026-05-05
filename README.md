@@ -77,10 +77,3 @@ curl http://<ecs-alb-dns>/api/health
 ```
 
 ---
-
-## Notes
-
-- RDS is not provisioned yet — DB variables are wired and ready for an `rds` module.
-- ECS ALB is HTTP only; add ACM + HTTPS listener for production.
-- ArgoCD is only reachable via `kubectl port-forward`.
-- One NAT gateway per environment (not HA); add one per AZ for production resilience.
