@@ -7,14 +7,60 @@ A containerised Node.js application deployed on AWS across two compute planes �
 ## Architecture
 
 ```
-GitHub Actions (on push → main)
-  │  Build & push image to ECR
-  │  Patch k8s/web-app/deployment.yaml
-  │
-  ├──▶ ECS Fargate ──▶ ALB (HTTP:80) ──▶ Express :3000
-  └──▶ EKS + ArgoCD ──▶ LoadBalancer SVC ──▶ Express :3000
-                │
-        CloudWatch Logs, Alarms, Dashboard
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Developer                                                              │
+│  git push → main                                                        │
+└────────────────────────┬────────────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  GitHub Actions                                                         │
+│                                                                         │
+│  build-and-push.yml              terraform-plan.yml                     │
+│  ├─ OIDC auth → AWS              └─ fmt / validate / plan  (on PR)      │
+│  ├─ docker build & push ──────────────────────┐                         │
+│  └─ patch k8s/web-app/deployment.yaml         │                         │
+└──────────────────────────────┬────────────────│─────────────────────────┘
+                               │                │ push :sha + :latest
+                               │                ▼
+                               │         ┌─────────────┐
+                               │         │  Amazon ECR │
+                               │         │  web-app    │
+                               │         └──────┬──────┘
+                               │                │ image pull
+                               ▼                ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  AWS  ap-south-1                                                        │
+│                                                                         │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │  VPC  10.20.0.0/16                                                │  │
+│  │                                                                   │  │
+│  │  Public Subnets (AZ-a, AZ-b)    │  Private Subnets (AZ-a, AZ-b) │  │
+│  │  ┌──────────────────────────┐   │  ┌────────────────────────┐   │  │
+│  │  │  Internet Gateway (IGW)  │   │  │  ECS Fargate Cluster   │   │  │
+│  │  │                          │   │  │                        │   │  │
+│  │  │  NAT Gateway             │   │  │  [Task:3000][Task:3000]│   │  │
+│  │  │                          │   │  │  Auto Scaling  ≥70%CPU │   │  │
+│  │  │  ALB :80 ────────────────┼───┼─▶│                       │   │  │
+│  │  │                          │   │  └────────────────────────┘   │  │
+│  │  │                          │   │                               │  │
+│  │  │  LoadBalancer SVC ◀─────┼───┼──┐  ┌─────────────────────┐   │  │
+│  │  └──────────────────────────┘   │  │  │  EKS Cluster        │   │  │
+│  │                                 │  └──│  [node] [node]      │   │  │
+│  │                                 │     │  [web-app:3000]     │   │  │
+│  │                                 │     │  ArgoCD ◀── Git    │   │  │
+│  │                                 │     └─────────────────────┘   │  │
+│  └────────────────────────────────────────────────────────────────────┘  │
+│                                                                         │
+│  Secrets Manager: DB_PASSWORD ──────────────────▶ ECS Task (valueFrom) │
+│                                                                         │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │  CloudWatch                                                       │  │
+│  │  Logs:    /ecs/<name>   /aws/eks/<cluster>/cluster                │  │
+│  │  Alarms:  ECS CPU · ECS Memory · ALB Unhealthy · EKS Capacity    │  │
+│  │  Dashboard: <name>-ops                                            │  │
+│  └───────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 **Terraform modules**
