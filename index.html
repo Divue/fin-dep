@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fintech App – User Directory</title>
+  <meta name="description" content="Simple user directory frontend for the Fintech App demo." />
+</head>
+<body>
+  <main>
+    <h1>Users</h1>
+
+    <section>
+      <input id="username-input" placeholder="Enter name" aria-label="New user name" />
+      <button id="add-user-btn" onclick="handleAddUser()">Add</button>
+    </section>
+
+    <ul id="user-list" aria-live="polite"></ul>
+  </main>
+
+  <script>
+    
+    const API_BASE_URL = window.location.origin + "/api";
+
+    async function loadUsers() {
+      try {
+        const response = await fetch(API_BASE_URL + "/users");
+        const users = await response.json();
+
+        const userList = document.getElementById("user-list");
+        userList.innerHTML = "";
+
+        users.forEach(function (user) {
+          const listItem = document.createElement("li");
+          listItem.textContent = user.name;
+          userList.appendChild(listItem);
+        });
+      } catch (error) {
+        console.error("Failed to load users:", error);
+      }
+    }
+
+    
+    async function handleAddUser() {
+      const usernameInput = document.getElementById("username-input");
+      const name = usernameInput.value.trim();
+
+      if (!name) return;
+
+      try {
+        await fetch(API_BASE_URL + "/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name }),
+        });
+        usernameInput.value = "";
+        loadUsers();
+      } catch (error) {
+        console.error("Failed to add user:", error);
+      }
+    }
+
+    // Initial render
+    loadUsers();
+  </script>
+</body>
+</html>
